@@ -39,5 +39,9 @@ export const MIGRACIONES: { nombre: string; sql: string }[] = [
   {
     "nombre": "0010_dias_entrenamiento.sql",
     "sql": "-- Los días de entrenamiento entre partidos se juegan de uno en uno: cuántos se han hecho desde el último partido.\nalter table temporadas add column dias_entrenados smallint not null default 0;\n"
+  },
+  {
+    "nombre": "0011_directiva.sql",
+    "sql": "-- La directiva fija un objetivo de posición cada temporada y mide su confianza en el mánager.\nalter table clubes add column objetivo_posicion smallint;\nalter table clubes add column confianza_directiva smallint not null default 60 check (confianza_directiva between 0 and 100);\n"
   }
 ];

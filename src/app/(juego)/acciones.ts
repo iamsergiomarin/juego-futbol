@@ -51,11 +51,11 @@ export async function avanzarJornadas(): Promise<void> {
 }
 
 /** Pasa un día de entrenamiento (los días entre partidos se juegan de uno en uno). */
-export async function avanzarDia(): Promise<void> {
+export async function avanzarDia(formulario: FormData): Promise<void> {
   await miClub();
   await pasarDia();
   revalidatePath("/", "layout");
-  redirect("/equipo/entrenamiento");
+  redirect(formulario.get("volver") === "/equipo/entrenamiento" ? "/equipo/entrenamiento" : "/inicio");
 }
 
 export async function empezarTemporada(): Promise<void> {

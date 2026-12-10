@@ -109,6 +109,11 @@ describe("gestión deportiva en una partida local", () => {
     expect(r.playoff.map((p) => p.ronda)).toEqual(["Semifinal", "Semifinal", "Final", "Cruce de ascenso"]);
     expect(r.playoff.every((p) => p.ganador)).toBe(true);
 
+    // La directiva fijó un objetivo al empezar y lo recuerda entre consultas.
+    const directiva = await (await import("./directiva")).objetivoDelClub(m.bd, clubId);
+    expect(directiva.objetivo).toBeGreaterThanOrEqual(2);
+    expect(directiva.confianza).toBe(60);
+
     // Forzamos el campeonato para probar el ascenso.
     await m.bd.query("update clasificacion set puntos = 200 where club_id = $1", [clubId]);
     expect((await m.temporada.resumenTemporada(clubId))!.desenlace).toBe("campeon");
@@ -122,6 +127,11 @@ describe("gestión deportiva en una partida local", () => {
     expect(await m.consultas.partidosClub(clubId, "pendientes", 50)).toHaveLength(38);
     const eco = await m.consultas.resumenEconomia(clubId);
     expect(eco.porConcepto.some((c) => c.concepto === "Prima de ascenso" && c.importe > 0)).toBe(true);
+    const premio = await m.bd.query<{ n: number }>("select count(*)::int as n from movimientos where club_id = $1 and concepto = 'Premio de la directiva por el objetivo' and importe > 0", [clubId]);
+    expect(premio.rows[0].n).toBe(1);
+    // Campeón: objetivo superado, más confianza y objetivo nuevo para la temporada siguiente.
+    const despues = await (await import("./directiva")).objetivoDelClub(m.bd, clubId);
+    expect(despues.confianza).toBe(75);
     await expect(m.temporada.nuevaTemporada(clubId)).rejects.toThrow("todavía no ha terminado");
   }, 180_000);
 });

@@ -262,3 +262,17 @@ export const FILIAL = {
   /** El juvenil que juega con el filial se desarrolla más deprisa: pasos extra por partido. */
   pasosPorPartido: 1,
 } as const;
+
+/** La directiva: objetivo de posición de cada temporada, premio por cumplirlo y confianza en el mánager. */
+export const DIRECTIVA = {
+  confianzaInicial: 60,
+  /** Premio económico al terminar la temporada. */
+  bonoCumplido: 100_000,
+  bonoSuperado: 250_000,
+  popularidad: { superado: 5, cumplido: 3, fallado: -3 },
+  confianza: { superado: 15, cumplido: 8, fallado: -18 },
+  /** Posiciones de margen para considerar el objetivo «superado». */
+  margenSuperado: 3,
+  /** Plantilla que cuenta para medir la fuerza de un club: sus mejores jugadores. */
+  jugadoresParaFuerza: 14,
+} as const;

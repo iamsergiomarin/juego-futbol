@@ -8,6 +8,7 @@ import { asegurarCalendario, movimiento } from "./liga";
 import { generarAgentesLibres, insertarClubBot, isoFecha, nombresUsados, proximoLunes } from "./mundo";
 import { publicarEvento } from "./grada";
 import { liquidarPatrocinios } from "./patrocinio";
+import { evaluarDirectiva } from "./directiva";
 import { generarHornadaClub, liberarMayores } from "./cantera";
 import { cerrarFichasFilial } from "./filial";
 import { publicarNoticia } from "./noticias";
@@ -253,6 +254,7 @@ export async function nuevaTemporada(clubId: string): Promise<number> {
 
     // Los patrocinadores liquidan la temporada: primas por objetivo, satisfacción y popularidad.
     await liquidarPatrocinios(tx, clubId, t, tabla.indexOf(clubId) + 1);
+    await evaluarDirectiva(tx, clubId, t, tabla.indexOf(clubId) + 1);
 
     // Nueva temporada
     const fin = await ultimaFecha(tx, t.id);

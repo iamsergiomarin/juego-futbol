@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { avanzarJornadas } from "@/app/(juego)/acciones";
+import { avanzarDia, avanzarJornadas } from "@/app/(juego)/acciones";
 
 function Boton({ texto }: { texto: string }) {
   const { pending } = useFormStatus();
@@ -27,6 +27,17 @@ export function BotonesJornada({ local, cuando, texto = "Jugar la jornada" }: { 
   return (
     <form action={avanzarJornadas}>
       <Boton texto={texto} />
+    </form>
+  );
+}
+
+/** Pasa un día de entrenamiento sin jugar el partido. */
+export function PasarDia() {
+  return (
+    <form action={avanzarDia}>
+      <button type="submit" className="rounded-full border border-cesped px-4 py-2 text-sm font-semibold text-cesped hover:bg-cesped-suave">
+        Pasar al siguiente día
+      </button>
     </form>
   );
 }

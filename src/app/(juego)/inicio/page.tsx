@@ -1,8 +1,11 @@
 import Link from "next/link";
+import { objetivoDelClub } from "@/servidor/directiva";
+import { situacion, textoConfianza, textoObjetivo } from "@/dominio/directiva";
 import { Escudo } from "@/componentes/Escudo";
 import { formatoDiaLargo, formatoEuros, formatoFechaHora, formatoSigno } from "@/componentes/formato";
 import { Aviso } from "@/componentes/juego/Aviso";
-import { BotonesJornada } from "@/componentes/juego/BotonesJornada";
+import { BotonesJornada, PasarDia } from "@/componentes/juego/BotonesJornada";
+import { NOMBRE_DIA } from "@/dominio/entrenamiento";
 import { Caja } from "@/componentes/juego/Caja";
 import { TablaClasificacion } from "@/componentes/juego/Clasificacion";
 import { Novedades } from "@/componentes/juego/Novedades";
@@ -20,7 +23,7 @@ import {
 } from "@/servidor/consultas";
 import { estadoGrada, lineaDeTiempo } from "@/servidor/grada";
 import { ultimasNoticias } from "@/servidor/noticias";
-import { jugadoresEstado, planteamientoClub } from "@/servidor/plantilla";
+import { estadoSemana, jugadoresEstado, planteamientoClub } from "@/servidor/plantilla";
 import { resumenTemporada } from "@/servidor/temporada";
 import { empezarTemporada } from "../acciones";
 
@@ -53,6 +56,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
     pendientesDelClub(club.id),
   ]);
   const planteamiento = await planteamientoClub(bd, club.id, jugadores);
+  const directiva = await objetivoDelClub(bd, club.id);
+  const semana = await estadoSemana(bd);
   const [proximo, ...siguientes] = pendientes;
   const mia = tabla.find((f) => f.id === club.id);
   const bajas = jugadores.filter((j) => j.jornadasLesion > 0).length;
@@ -126,8 +131,21 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                   Cambiar alineación
                 </Link>
               </div>
-              <div className="mt-5 flex justify-end border-t border-borde pt-4">
-                <BotonesJornada local={modoLocal()} cuando={formatoFechaHora(proximo.inicio)} />
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-borde pt-4">
+                {modoLocal() ? (
+                  <p className="text-sm text-suave">
+                    Hoy es {NOMBRE_DIA[semana.hoy].toLowerCase()}.{" "}
+                    <Link href="/equipo/entrenamiento" className="font-semibold text-cesped hover:underline">
+                      {semana.diasPendientes > 0 ? `Quedan ${semana.diasPendientes} ${semana.diasPendientes === 1 ? "sesión" : "sesiones"}` : "Entrenamiento"}
+                    </Link>
+                  </p>
+                ) : (
+                  <span />
+                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  {modoLocal() && semana.diasPendientes > 0 ? <PasarDia /> : null}
+                  <BotonesJornada local={modoLocal()} cuando={formatoFechaHora(proximo.inicio)} />
+                </div>
               </div>
             </>
           ) : resumen?.fase === "terminada" && resumen.desenlace ? (
@@ -236,6 +254,22 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
             </ul>
           </Caja>
         ) : null}
+
+        {/* Directiva */}
+        <Caja titulo="La directiva" className="lg:col-span-5 self-start">
+          <p className="titulo text-2xl font-semibold">{textoObjetivo(directiva.objetivo)}</p>
+          {mia ? (
+            <p className={`mt-1 text-sm font-semibold ${situacion(mia.posicion, directiva.objetivo) === "fuera" ? "text-rival" : "text-cesped"}`}>
+              {mia.posicion}.º ahora:{" "}
+              {{ dentro: "dentro del objetivo", al_limite: "justo en el límite", fuera: "fuera del objetivo" }[situacion(mia.posicion, directiva.objetivo)]}
+            </p>
+          ) : null}
+          <p className="mt-4 text-xs text-suave">{textoConfianza(directiva.confianza)}</p>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-fondo" role="img" aria-label={`Confianza de la directiva: ${directiva.confianza} de 100`}>
+            <div className={`h-full rounded-full ${directiva.confianza < 30 ? "bg-rival" : directiva.confianza < 60 ? "bg-suave" : "bg-cesped"}`} style={{ width: `${directiva.confianza}%` }} />
+          </div>
+          <p className="mt-3 text-xs text-suave">Al acabar la temporada, cumplir el objetivo trae un premio y más confianza; fallarlo, lo contrario.</p>
+        </Caja>
 
         {/* Novedades */}
         <Caja titulo="Novedades del cuerpo técnico" className="lg:col-span-5">
