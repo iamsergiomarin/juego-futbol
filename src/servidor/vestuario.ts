@@ -1,6 +1,7 @@
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import type { Rng } from "@/motor";
 import { VESTUARIO } from "@/dominio/reglas";
+import { rivalDe } from "@/dominio/rivalidad";
 import {
   ambienteVestuario,
   IGNORAR,
@@ -70,7 +71,9 @@ export async function generarDecisiones(tx: Transaction, rng: Rng, ocasion: "dia
       )
     ).rows.map((x) => x.r);
     const jugadores = await jugadoresVestuario(tx, clubId);
+    const proximo = ocasion === "jornada" ? await proximoRival(tx, clubId) : undefined;
     const decision = sortearDecision(rng, jugadores, {
+      proximo,
       racha,
       pendientes: pendientes.map((p) => p.tipo),
       implicados: pendientes.flatMap((p) => [p.jugador_id, p.otro_id]).filter((x): x is string => x != null),
@@ -79,6 +82,22 @@ export async function generarDecisiones(tx: Transaction, rng: Rng, ocasion: "dia
     await guardarDecision(tx, clubId, temporada, jornada, decision);
     await publicarNoticia(tx, clubId, "vestuario", decision.titulo, "Hay una decisión esperándote en el vestuario.", jornada);
   }
+}
+
+/** El rival del próximo partido de liga y si es el derbi del club. */
+async function proximoRival(bd: Consulta, clubId: string): Promise<{ nombre: string; derbi: boolean } | undefined> {
+  const p = (
+    await bd.query<{ rival: string; nombre: string; grupo: number | null }>(
+      `select case when p.local_id = $1 then p.visitante_id else p.local_id end::text as rival, r.nombre, p.grupo_id as grupo
+         from partidos p join clubes r on r.id = case when p.local_id = $1 then p.visitante_id else p.local_id end
+        where (p.local_id = $1 or p.visitante_id = $1) and p.competicion = 'liga' and p.estado <> 'finalizado'
+        order by p.jornada limit 1`,
+      [clubId],
+    )
+  ).rows[0];
+  if (!p) return undefined;
+  const ids = (await bd.query<{ id: string }>("select id::text as id from clubes where grupo_id = $1", [p.grupo])).rows.map((r) => r.id);
+  return { nombre: p.nombre, derbi: rivalDe(ids, clubId) === p.rival };
 }
 
 async function guardarDecision(tx: Transaction, clubId: string, temporada: number | null, jornada: number | null, d: Decision): Promise<void> {
@@ -112,6 +131,8 @@ async function aplicar(tx: Transaction, clubId: string, id: number, opcion: stri
   if (efectos.subidaSalario) {
     await tx.query("update jugadores set salario = round(salario * (1 + $2::numeric / 100) / 500) * 500 where id = $1", [efectos.subidaSalario.jugadorId, efectos.subidaSalario.porcentaje]);
   }
+  if (efectos.popularidad) await tx.query("update clubes set popularidad = greatest(0, least(100, popularidad + $2)) where id = $1", [clubId, efectos.popularidad]);
+  if (efectos.confianza) await tx.query("update clubes set confianza_directiva = greatest(0, least(100, confianza_directiva + $2)) where id = $1", [clubId, efectos.confianza]);
   if (efectos.dinero !== 0) {
     const t = await temporadaActual(tx);
     if (t != null) await movimiento(tx, clubId, t, fila.jornada, efectos.conceptoDinero ?? "Vestuario", efectos.dinero);

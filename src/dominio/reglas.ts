@@ -295,3 +295,13 @@ export const VESTUARIO = {
   /** Jugadores que cuentan para medir el ambiente: los mejores de la plantilla. */
   jugadoresParaAmbiente: 14,
 } as const;
+
+/** Rivalidades y prensa. */
+export const RIVALIDAD = {
+  /** Moral extra de la plantilla al ganar o perder un derbi (se suma a la normal). */
+  moralDerbi: { G: 3, E: 0, P: -3 },
+  /** Popularidad del club con mánager tras un derbi. */
+  popularidadDerbi: { G: 4, E: 0, P: -4 },
+  /** Probabilidad de que la prensa pida declaraciones antes de un partido corriente. */
+  probabilidadPrevia: 0.5,
+} as const;

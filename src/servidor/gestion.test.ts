@@ -114,6 +114,10 @@ describe("gestión deportiva en una partida local", () => {
     expect(directiva.objetivo).toBeGreaterThanOrEqual(2);
     expect(directiva.confianza).toBe(60);
 
+    // El derbi del club se juega dos veces en la liga y deja su noticia.
+    const derbis = await m.bd.query<{ n: number }>("select count(*)::int as n from noticias where club_id = $1 and (titulo like 'Derbi %' or titulo like 'Tablas en el derbi%')", [clubId]);
+    expect(derbis.rows[0].n).toBe(2);
+
     // Forzamos el campeonato para probar el ascenso.
     await m.bd.query("update clasificacion set puntos = 200 where club_id = $1", [clubId]);
     expect((await m.temporada.resumenTemporada(clubId))!.desenlace).toBe("campeon");

@@ -1,7 +1,7 @@
 import type { Rng } from "@/motor";
-import { VESTUARIO } from "./reglas";
+import { RIVALIDAD, VESTUARIO } from "./reglas";
 
-export type TipoDecision = "suplente_descontento" | "peticion_subida" | "roce" | "cena_equipo" | "charla_lider";
+export type TipoDecision = "prensa_previa" | "derbi_previa" | "suplente_descontento" | "peticion_subida" | "roce" | "cena_equipo" | "charla_lider";
 
 export interface JugadorVestuario {
   id: string;
@@ -38,6 +38,9 @@ export interface Efectos {
   dinero: number;
   conceptoDinero?: string;
   subidaSalario?: { jugadorId: string; porcentaje: number };
+  /** Cambios en la popularidad del club (0-100) y en la confianza de la directiva (0-100). */
+  popularidad?: number;
+  confianza?: number;
   /** Frase que se guarda como resultado de la decisión. */
   resultado: string;
 }
@@ -76,6 +79,8 @@ export interface ContextoSorteo {
   pendientes: TipoDecision[];
   /** Jugadores ya implicados en una decisión pendiente. */
   implicados: string[];
+  /** Próximo rival de liga, si lo hay, y si es el derbi. */
+  proximo?: { nombre: string; derbi: boolean };
 }
 
 /** Elige, si procede, la decisión del momento. Determinista con el generador que se le pase. */
@@ -84,6 +89,9 @@ export function sortearDecision(rng: Rng, jugadores: JugadorVestuario[], ctx: Co
   const candidatas: { peso: number; crear: () => Decision }[] = [];
   const elegir = <T,>(lista: T[]): T => lista[Math.floor(rng() * lista.length)];
   const sin = (t: TipoDecision) => !ctx.pendientes.includes(t);
+
+  if (ctx.proximo?.derbi && sin("derbi_previa")) return derbiPrevia(ctx.proximo.nombre);
+  if (ctx.proximo && sin("prensa_previa") && rng() < RIVALIDAD.probabilidadPrevia) return prensaPrevia(ctx.proximo.nombre);
 
   if (sin("suplente_descontento")) {
     const quejosos = libres.filter((j) => j.moral <= VESTUARIO.moralQueja && !j.lesionado);
@@ -114,6 +122,35 @@ export function sortearDecision(rng: Rng, jugadores: JugadorVestuario[], ctx: Co
     if (tirada < 0) return c.crear();
   }
   return candidatas[candidatas.length - 1].crear();
+}
+
+function prensaPrevia(rival: string): Decision {
+  return {
+    tipo: "prensa_previa",
+    jugadorId: null,
+    otroId: null,
+    titulo: `La prensa te espera antes del ${rival}`,
+    texto: `Los micrófonos están abiertos en la sala de prensa. Te preguntan por el próximo rival, ${rival}, y por el momento del equipo. Lo que digas mañana será titular.`,
+    opciones: [
+      { id: "ambicioso", texto: "«Vamos a por los tres puntos»", detalle: "Contagia ambición: sube la moral y algo la popularidad." },
+      { id: "prudente", texto: "«Respeto al rival, trabajo y humildad»", detalle: "Imagen seria: poca moral, pero la directiva lo agradece." },
+      { id: "pinchar", texto: `Pinchar al ${rival}`, detalle: "El vestuario se crece y la grada lo celebra, pero a la directiva no le gusta el ruido." },
+    ],
+  };
+}
+
+function derbiPrevia(rival: string): Decision {
+  return {
+    tipo: "derbi_previa",
+    jugadorId: null,
+    otroId: null,
+    titulo: `Se acerca el derbi con el ${rival}`,
+    texto: `La ciudad no habla de otra cosa. Las peñas preparan el recibimiento y los jugadores llevan días con el partido en la cabeza. Hay que elegir qué clima quieres para el derbi.`,
+    opciones: [
+      { id: "encender", texto: "Encender a la afición", detalle: "Popularidad y moral por las nubes, pero la directiva teme que se desmadre." },
+      { id: "calma", texto: "Pedir calma y cabeza fría", detalle: "Menos fuego, más control: la directiva lo aprueba." },
+    ],
+  };
 }
 
 function suplenteDescontento(j: JugadorVestuario): Decision {
@@ -193,6 +230,17 @@ export function resolverDecision(tipo: TipoDecision, opcion: string, p: JugadorV
   const vacio: Efectos = { moral: [], moralPlantilla: 0, dinero: 0, resultado: "" };
   const apellido = p?.apellido ?? "";
   switch (tipo) {
+    case "prensa_previa": {
+      if (opcion === "ambicioso") return { ...vacio, moralPlantilla: 3, popularidad: 1, resultado: "Tus palabras animaron al vestuario (moral +3 a toda la plantilla, popularidad +1)." };
+      if (opcion === "prudente") return { ...vacio, moralPlantilla: 1, confianza: 1, resultado: "Una rueda de prensa sobria: la directiva toma nota (confianza +1, moral +1)." };
+      if (opcion === "pinchar") return { ...vacio, moralPlantilla: 4, popularidad: 2, confianza: -2, resultado: "Titular incendiario: el vestuario se crece y la grada aplaude (moral +4, popularidad +2), pero la directiva frunce el ceño (confianza −2)." };
+      return { ...vacio, popularidad: -1, resultado: "Dejaste plantada a la prensa y los medios no lo olvidan (popularidad −1)." };
+    }
+    case "derbi_previa": {
+      if (opcion === "encender") return { ...vacio, moralPlantilla: 4, popularidad: 3, confianza: -1, resultado: "La ciudad entera vibra con el derbi (moral +4, popularidad +3, confianza −1)." };
+      if (opcion === "calma") return { ...vacio, moralPlantilla: 2, confianza: 1, resultado: "Mensaje de cabeza fría: el grupo llega centrado y la directiva respira (moral +2, confianza +1)." };
+      return { ...vacio, moralPlantilla: -1, resultado: "Sin mensaje del mánager, el vestuario llega al derbi algo despistado (moral −1)." };
+    }
     case "suplente_descontento": {
       if (!p) return vacio;
       if (opcion === "hablar") {

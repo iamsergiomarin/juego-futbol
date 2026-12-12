@@ -13,7 +13,7 @@ import {
 } from "@/dominio/entrenamiento";
 import { nombreAtributo } from "@/dominio/atributos";
 import { valorJugador } from "@/dominio/mercado";
-import { ECONOMIA_JORNADA as E, LIGA, OBRAS_EDIFICIOS, division, type NivelDivision } from "@/dominio/reglas";
+import { ECONOMIA_JORNADA as E, LIGA, RIVALIDAD, OBRAS_EDIFICIOS, division, type NivelDivision } from "@/dominio/reglas";
 import { bdLocal } from "./bd";
 import { factorTaquilla } from "@/dominio/grada";
 import { publicarJornada, publicarPrevias, type LesionPartido } from "./grada";
@@ -23,6 +23,8 @@ import { desarrollarJuveniles, generarHornadas } from "./cantera";
 import { terminarObras } from "./instalaciones";
 import { crearCalendarioFilial, jugarFilial } from "./filial";
 import { publicarNoticia } from "./noticias";
+import { esDerbi, textoResultadoDerbi } from "@/dominio/rivalidad";
+import { clubesDelGrupo } from "./rivalidad";
 import { generarDecisiones, resolverCaducadas } from "./vestuario";
 import { equipoParaPartido, estadoSemana, jugadoresEstado, planEntrenamiento, type JugadorEstado } from "./plantilla";
 import { avanzarPlayoff, crearPlayoff } from "./temporada";
@@ -201,8 +203,16 @@ async function jugarPartido(tx: Transaction, t: { id: number }, jornada: number,
   }
   const lesionados = new Set<string>();
   const cambios: CambioJugador[] = [];
+  // El derbi del club vale más: sube o baja más la moral y mueve la popularidad.
+  const derbi = p.competicion === "liga" && p.grupo != null && esDerbi(await clubesDelGrupo(tx, p.grupo), p.local, p.visitante);
   for (const [i, clubId] of [p.local, p.visitante].entries()) {
     const resultado = r.goles[i] > r.goles[1 - i] ? "G" : r.goles[i] === r.goles[1 - i] ? "E" : "P";
+    if (derbi) {
+      const rival = i === 0 ? visitante.nombre : local.nombre;
+      const [titulo, texto] = textoResultadoDerbi(resultado, rival);
+      await publicarNoticia(tx, clubId, "partido", titulo, texto, jornada);
+      await tx.query("update clubes set popularidad = greatest(0, least(100, popularidad + $2)) where id = $1 and manager_id is not null", [clubId, RIVALIDAD.popularidadDerbi[resultado]]);
+    }
     const preparador = await calidadPuesto(tx, clubId, "preparador_fisico");
     for (const j of await jugadoresEstado(tx, clubId)) {
       if (participantes.has(j.id)) {
@@ -223,7 +233,7 @@ async function jugarPartido(tx: Transaction, t: { id: number }, jornada: number,
           id: j.id,
           cansancio,
           forma: limitar(j.forma + variacionForma(rng, resultado, goleadores.get(j.id) ?? 0), 10, 90),
-          moral: limitar(j.moral + (resultado === "G" ? 3 : resultado === "E" ? 1 : -1), 10, 95),
+          moral: limitar(j.moral + (resultado === "G" ? 3 : resultado === "E" ? 1 : -1) + (derbi ? RIVALIDAD.moralDerbi[resultado] : 0), 10, 95),
           jornadas_lesion: jornadasLesion,
           tipo_lesion: tipoLesion,
         });

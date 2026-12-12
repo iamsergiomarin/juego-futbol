@@ -8,6 +8,7 @@ import { BotonesJornada, PasarDia } from "@/componentes/juego/BotonesJornada";
 import { NOMBRE_DIA } from "@/dominio/entrenamiento";
 import { Caja } from "@/componentes/juego/Caja";
 import { TablaClasificacion } from "@/componentes/juego/Clasificacion";
+import { rivalDelClub } from "@/servidor/rivalidad";
 import { Novedades } from "@/componentes/juego/Novedades";
 import { BarraAnimo, Publicacion } from "@/componentes/juego/Publicacion";
 import { PartidosDelClub } from "@/componentes/juego/Partidos";
@@ -59,6 +60,8 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const directiva = await objetivoDelClub(bd, club.id);
   const semana = await estadoSemana(bd);
   const [proximo, ...siguientes] = pendientes;
+  const rival = await rivalDelClub(bd, club.id);
+  const esDerbi = !!proximo && proximo.competicion === "liga" && !!rival && (proximo.local.id === rival.id || proximo.visitante.id === rival.id);
   const mia = tabla.find((f) => f.id === club.id);
   const bajas = jugadores.filter((j) => j.jornadasLesion > 0).length;
   const cansados = jugadores.filter((j) => planteamiento.once.includes(j.id) && j.cansancio >= 0.35).length;
@@ -86,8 +89,9 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                       <span className="text-xs text-suave">{i === 0 ? "Local" : "Visitante"}</span>
                     </div>
                   ) : (
-                    <span key="vs" className="titulo text-4xl font-bold text-suave">
-                      vs
+                    <span key="vs" className="flex flex-col items-center gap-1">
+                      <span className="titulo text-4xl font-bold text-suave">vs</span>
+                      {esDerbi ? <span className="rounded-full bg-albero px-3 py-0.5 text-xs font-bold text-noche">Derbi</span> : null}
                     </span>
                   ),
                 )}

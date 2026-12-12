@@ -29,6 +29,17 @@ describe("vestuario", () => {
     expect(d?.tipo).toBe("cena_equipo");
   });
 
+  it("el derbi siempre abre una decisión y la prensa mueve popularidad y confianza", () => {
+    const ctx = { racha: ["G", "G", "G"], pendientes: [], implicados: [], proximo: { nombre: "Club Rival", derbi: true } };
+    const d = sortearDecision(crearRng(5), plantilla, ctx);
+    expect(d?.tipo).toBe("derbi_previa");
+    expect(resolverDecision("derbi_previa", "encender", null, null, []).popularidad).toBe(3);
+    const prensa = resolverDecision("prensa_previa", "pinchar", null, null, []);
+    expect(prensa.confianza).toBe(-2);
+    expect(prensa.popularidad).toBe(2);
+    expect(resolverDecision("prensa_previa", IGNORAR, null, null, []).popularidad).toBe(-1);
+  });
+
   it("las consecuencias son las anunciadas", () => {
     const p = jugador(1, { personalidad: "ambicioso" });
     expect(resolverDecision("peticion_subida", "subir", p, null, []).subidaSalario?.porcentaje).toBe(15);
