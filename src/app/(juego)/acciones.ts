@@ -16,6 +16,7 @@ import type { EdificioObra } from "@/dominio/reglas";
 import { aceptarOferta, contraofertar, ErrorPatrocinio, rechazarOferta } from "@/servidor/patrocinio";
 import { ErrorPlanteamiento, guardarEntrenamiento, guardarPlanteamiento } from "@/servidor/plantilla";
 import { ErrorTemporada, nuevaTemporada } from "@/servidor/temporada";
+import { decidirEnVestuario, ErrorVestuario } from "@/servidor/vestuario";
 
 async function miClub(): Promise<string> {
   if (!modoLocal()) throw new Error("Solo disponible en el modo local.");
@@ -56,6 +57,20 @@ export async function avanzarDia(formulario: FormData): Promise<void> {
   await pasarDia();
   revalidatePath("/", "layout");
   redirect(formulario.get("volver") === "/equipo/entrenamiento" ? "/equipo/entrenamiento" : "/inicio");
+}
+
+/** Responde a una decisión del vestuario. */
+export async function decidirVestuario(formulario: FormData): Promise<void> {
+  const clubId = await miClub();
+  const id = Number(formulario.get("id"));
+  const opcion = String(formulario.get("opcion") ?? "");
+  try {
+    const resultado = await decidirEnVestuario(clubId, id, opcion);
+    volver("/equipo/vestuario", { ok: resultado });
+  } catch (e) {
+    if (e instanceof ErrorVestuario) volver("/equipo/vestuario", { error: e.message });
+    throw e;
+  }
 }
 
 export async function empezarTemporada(): Promise<void> {

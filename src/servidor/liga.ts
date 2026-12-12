@@ -23,6 +23,7 @@ import { desarrollarJuveniles, generarHornadas } from "./cantera";
 import { terminarObras } from "./instalaciones";
 import { crearCalendarioFilial, jugarFilial } from "./filial";
 import { publicarNoticia } from "./noticias";
+import { generarDecisiones, resolverCaducadas } from "./vestuario";
 import { equipoParaPartido, estadoSemana, jugadoresEstado, planEntrenamiento, type JugadorEstado } from "./plantilla";
 import { avanzarPlayoff, crearPlayoff } from "./temporada";
 
@@ -380,6 +381,7 @@ export async function pasarDia(): Promise<boolean> {
     if (hechos >= dias.length) return false;
     await entreJornadas(tx, t, jugadas, new Set(), crearRng(semillaAleatoria()), [dias[hechos]]);
     await tx.query("update temporadas set dias_entrenados = dias_entrenados + 1 where id = $1", [t.id]);
+    await generarDecisiones(tx, crearRng(semillaAleatoria()), "dia", jugadas + 1);
     return true;
   });
 }
@@ -424,6 +426,9 @@ export async function jugarSiguienteJornada(): Promise<ResultadoJornada | null> 
       await entreJornadas(tx, t, siguiente - 1, new Set(), crearRng(Math.floor(partidos[0]?.semilla ?? 1) + 3), diasEntre.slice(hechos));
     }
 
+    // Lo que el vestuario te planteó y no has decidido se resuelve como «ignorar».
+    await resolverCaducadas(tx);
+
     const lesionados = new Set<string>();
     const lesionesPartido: LesionPartido[] = [];
     for (const p of partidos) for (const id of await jugarPartido(tx, t, siguiente, p, lesionesPartido)) lesionados.add(id);
@@ -461,6 +466,7 @@ export async function jugarSiguienteJornada(): Promise<ResultadoJornada | null> 
     await entreJornadas(tx, t, siguiente, lesionados, rng);
     await tx.query("update temporadas set dias_entrenados = 0 where id = $1", [t.id]);
     await actividadMercadoJornada(tx, t.id, siguiente, rng);
+    await generarDecisiones(tx, rng, "jornada", siguiente + 1);
 
     // Fin de la liga: arranca el playoff. Tras cada ronda de playoff, la siguiente.
     if (deLiga && siguiente >= LIGA.jornadas) await crearPlayoff(tx, t.id);

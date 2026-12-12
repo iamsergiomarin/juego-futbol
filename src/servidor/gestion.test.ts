@@ -134,4 +134,33 @@ describe("gestión deportiva en una partida local", () => {
     expect(despues.confianza).toBe(75);
     await expect(m.temporada.nuevaTemporada(clubId)).rejects.toThrow("todavía no ha terminado");
   }, 180_000);
+  it("las decisiones del vestuario cambian la moral y las no respondidas caducan", async () => {
+    const vestuario = await import("./vestuario");
+    const j = (await m.bd.query<{ id: string; moral: number }>("select id, moral from jugadores where club_id = $1 and ficha = 'primer_equipo' order by media desc limit 1", [clubId])).rows[0];
+    await m.bd.query("update jugadores set moral = 40 where id = $1", [j.id]);
+    const crear = async () =>
+      (
+        await m.bd.query<{ id: number }>(
+          `insert into decisiones_club (club_id, tipo, jugador_id, titulo, texto, opciones)
+           values ($1, 'suplente_descontento', $2, 'Prueba', 'Prueba', '[{"id":"hablar","texto":"a","detalle":"b"}]') returning id::int as id`,
+          [clubId, j.id],
+        )
+      ).rows[0].id;
+    const id = await crear();
+    await expect(vestuario.decidirEnVestuario(clubId, id, "inventada")).rejects.toThrow("no es válida");
+    await vestuario.decidirEnVestuario(clubId, id, "hablar");
+    const tras = (await m.bd.query<{ moral: number }>("select moral from jugadores where id = $1", [j.id])).rows[0].moral;
+    expect(tras).toBeGreaterThan(40);
+    await expect(vestuario.decidirEnVestuario(clubId, id, "hablar")).rejects.toThrow("ya está resuelta");
+
+    // Sin respuesta, al caducar se aplica «ignorar»: la moral baja.
+    await m.bd.query("update jugadores set moral = 40 where id = $1", [j.id]);
+    const pendiente = await crear();
+    await m.bd.transaction((tx) => vestuario.resolverCaducadas(tx));
+    expect((await m.bd.query<{ moral: number }>("select moral from jugadores where id = $1", [j.id])).rows[0].moral).toBeLessThan(40);
+    expect((await m.bd.query<{ estado: string }>("select estado from decisiones_club where id = $1", [pendiente])).rows[0].estado).toBe("resuelta");
+    const datos = await vestuario.datosVestuario(m.bd, clubId);
+    expect(datos.plantilla.length).toBeGreaterThan(14);
+    expect(datos.textoAmbiente.length).toBeGreaterThan(0);
+  });
 });

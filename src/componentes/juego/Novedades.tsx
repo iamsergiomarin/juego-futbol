@@ -9,6 +9,7 @@ const ICONO: Record<string, [string, string]> = {
   temporada: ["★", "text-amber-500"],
   partido: ["⚽", "text-suave"],
   alineacion: ["⇄", "text-amber-600"],
+  vestuario: ["☗", "text-amber-600"],
 };
 
 /** Lo que te cuenta tu cuerpo técnico: lesiones, informes, fichajes, contratos… */

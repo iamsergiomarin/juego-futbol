@@ -2,7 +2,7 @@ import type { PGlite, Transaction } from "@electric-sql/pglite";
 
 type Consulta = PGlite | Transaction;
 
-export type TipoNoticia = "lesion" | "entrenamiento" | "fichaje" | "venta" | "contrato" | "temporada" | "partido" | "alineacion";
+export type TipoNoticia = "vestuario" | "lesion" | "entrenamiento" | "fichaje" | "venta" | "contrato" | "temporada" | "partido" | "alineacion";
 
 /** Una novedad que el cuerpo técnico le cuenta al mánager. Solo se guarda en clubes con mánager. */
 export async function publicarNoticia(

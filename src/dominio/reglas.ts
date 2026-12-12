@@ -276,3 +276,22 @@ export const DIRECTIVA = {
   /** Plantilla que cuenta para medir la fuerza de un club: sus mejores jugadores. */
   jugadoresParaFuerza: 14,
 } as const;
+
+/** El vestuario: ambiente, decisiones del mánager y sus consecuencias. */
+export const VESTUARIO = {
+  /** Probabilidad de que surja una decisión tras pasar un día o jugar una jornada. */
+  probabilidadDia: 0.3,
+  probabilidadJornada: 0.45,
+  /** Decisiones pendientes a la vez: las demás esperan. */
+  maximoPendientes: 2,
+  /** Moral a partir de la cual un jugador sin sitio se queja. */
+  moralQueja: 38,
+  moralMinima: 5,
+  moralMaxima: 95,
+  /** Gasto de la cena de equipo y multa por indisciplina (euros del juego). */
+  costeCena: 3_000,
+  multa: 5_000,
+  subidaSalarioPorcentaje: 15,
+  /** Jugadores que cuentan para medir el ambiente: los mejores de la plantilla. */
+  jugadoresParaAmbiente: 14,
+} as const;

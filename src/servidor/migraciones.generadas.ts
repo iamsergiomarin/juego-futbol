@@ -43,5 +43,9 @@ export const MIGRACIONES: { nombre: string; sql: string }[] = [
   {
     "nombre": "0011_directiva.sql",
     "sql": "-- La directiva fija un objetivo de posición cada temporada y mide su confianza en el mánager.\nalter table clubes add column objetivo_posicion smallint;\nalter table clubes add column confianza_directiva smallint not null default 60 check (confianza_directiva between 0 and 100);\n"
+  },
+  {
+    "nombre": "0012_vestuario.sql",
+    "sql": "-- Decisiones del vestuario: el mánager responde a lo que pasa en el grupo (quejas, subidas, broncas, charlas).\ncreate table decisiones_club (\n  id bigserial primary key,\n  club_id uuid not null references clubes (id) on delete cascade,\n  temporada_id int references temporadas (id),\n  jornada smallint,\n  tipo text not null,\n  jugador_id uuid references jugadores (id) on delete set null,\n  otro_id uuid references jugadores (id) on delete set null,\n  titulo text not null,\n  texto text not null,\n  opciones jsonb not null,\n  estado text not null default 'pendiente' check (estado in ('pendiente', 'resuelta')),\n  elegida text,\n  resultado text,\n  creada_en timestamptz not null default now()\n);\ncreate index decisiones_por_club on decisiones_club (club_id, id desc);\n"
   }
 ];
