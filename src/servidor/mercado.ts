@@ -1,12 +1,14 @@
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 import { crearRng, semillaAleatoria, uniforme, type Posicion, type Rng } from "@/motor";
-import { MERCADO_LOCAL, margenOjeador, rangoAproximado, salarioPedido, ventanaAbierta } from "@/dominio/mercado";
+import { MERCADO_LOCAL, margenOjeador, rangoAproximado, rechazoFichaje, salarioPedido, ventanaAbierta, type ContextoFichaje } from "@/dominio/mercado";
 import { MERCADO, TOPE_DIRECCION_DEPORTIVA, division, type NivelDivision } from "@/dominio/reglas";
 import { bdLocal } from "./bd";
 import { movimiento } from "./liga";
 import { generarAgentesLibres } from "./mundo";
 import { publicarEvento } from "./grada";
 import { publicarNoticia } from "./noticias";
+import { moverMercado } from "./ofertas";
+import { datosVestuario } from "./vestuario";
 
 type Consulta = PGlite | Transaction;
 
@@ -89,6 +91,14 @@ export async function estadoMercado(clubId: string, consulta?: Consulta): Promis
   };
 }
 
+/** Lo que mira un jugador antes de aceptar venir: el nivel del equipo, el ambiente y la confianza de la directiva. */
+async function contextoFichaje(bd: Consulta, clubId: string): Promise<ContextoFichaje> {
+  const v = await datosVestuario(bd, clubId);
+  const mejores = [...v.plantilla].sort((a, b) => b.media - a.media).slice(0, 8);
+  const confianza = (await bd.query<{ c: number }>("select confianza_directiva::int as c from clubes where id = $1", [clubId])).rows[0]?.c ?? 60;
+  return { mediaTop: mejores.reduce((x, j) => x + j.media, 0) / Math.max(1, mejores.length), ambiente: v.ambiente, confianza };
+}
+
 export interface OfertaMercado {
   id: string;
   nombre: string;
@@ -103,13 +113,15 @@ export interface OfertaMercado {
   clubId: string | null;
   club: string | null;
   personalidad: string;
+  /** Motivo por el que no quiere venir a tu club, si lo hay. */
+  reacio: string | null;
 }
 
 /** Jugadores disponibles: agentes libres y transferibles de otros clubes. */
 export async function ofertasMercado(clubId: string, filtro: { tipo?: "libres" | "transferibles"; posicion?: Posicion }): Promise<OfertaMercado[]> {
   const bd = await bdLocal();
   const est = await estadoMercado(clubId);
-  const { rows } = await bd.query<Omit<OfertaMercado, "mediaRango" | "salarioPedido"> & { salario: number }>(
+  const { rows } = await bd.query<Omit<OfertaMercado, "mediaRango" | "salarioPedido" | "reacio"> & { salario: number }>(
     `select j.id, j.nombre, j.apellido, j.posicion, j.media::float8 as media, j.valor_mercado::float8 as valor,
             coalesce(j.precio_venta, 0)::float8 as precio, j.salario::float8 as salario, j.personalidad,
             date_part('year', age((select inicio from temporadas where actual), j.fecha_nacimiento))::int as edad,
@@ -122,9 +134,10 @@ export async function ofertasMercado(clubId: string, filtro: { tipo?: "libres" |
       limit 120`,
     [clubId, filtro.tipo ?? null, filtro.posicion ?? null],
   );
+  const ctx = await contextoFichaje(bd, clubId);
   return rows.map((r) => {
     const [a, b] = rangoAproximado(Math.round(r.media * 10), est.margen, r.id);
-    return { ...r, mediaRango: [a / 10, b / 10] as [number, number], salarioPedido: salarioPedido(r, est.division) };
+    return { ...r, mediaRango: [a / 10, b / 10] as [number, number], salarioPedido: salarioPedido(r, est.division), reacio: rechazoFichaje(r, ctx) };
   });
 }
 
@@ -146,6 +159,8 @@ export async function ficharJugador(clubId: string, jugadorId: string, temporada
     if (!j) throw new ErrorMercado("El jugador ya no está disponible.");
     if (j.club === clubId) throw new ErrorMercado("Ya es de tu club.");
     const libre = j.club === null;
+    const motivo = rechazoFichaje({ id: jugadorId, personalidad: j.personalidad, media: j.media }, await contextoFichaje(tx, clubId));
+    if (motivo) throw new ErrorMercado(`${j.nombre} ${j.apellido} rechaza la oferta: ${motivo}.`);
     if (!libre && j.precio == null) throw new ErrorMercado("No está en venta.");
     if (!libre && !est.ventana) throw new ErrorMercado("La ventana de traspasos está cerrada. Los agentes libres se pueden fichar siempre.");
     if (est.plantilla >= MERCADO_LOCAL.maximoPlantilla) throw new ErrorMercado(`La plantilla está completa (${MERCADO_LOCAL.maximoPlantilla} fichas).`);
@@ -223,7 +238,7 @@ export async function renovarContrato(clubId: string, jugadorId: string, tempora
 }
 
 /** Un bot con la plantilla corta ficha agentes libres de los puestos que le faltan. */
-async function reponerBot(tx: Transaction, clubId: string, rng: Rng) {
+export async function reponerBot(tx: Transaction, clubId: string, rng: Rng) {
   const bot = (await tx.query<{ bot: boolean }>("select manager_id is null as bot from clubes where id = $1", [clubId])).rows[0];
   if (!bot?.bot) return;
   const plantilla = (await tx.query<{ posicion: Posicion }>("select posicion from jugadores where club_id = $1 and not retirado", [clubId])).rows;
@@ -247,23 +262,22 @@ async function reponerBot(tx: Transaction, clubId: string, rng: Rng) {
   }
 }
 
-/**
- * Lo que pasa en el mercado en cada jornada: los bots ponen jugadores a la venta y,
- * con la ventana abierta, compran a precio razonable los que el mánager tiene en venta.
- */
+/** Lo que pasa en el mercado en cada jornada: ofertas por tus jugadores y movimientos entre bots (ver ofertas.ts). */
 export async function actividadMercadoJornada(tx: Transaction, temporadaId: number, jornada: number, rng: Rng): Promise<void> {
-  const c = await contexto(tx);
-  // Los bots rotan su lista de transferibles.
-  const bots = (
-    await tx.query<{ id: string }>("select c.id from clubes c join grupos g on g.id = c.grupo_id where g.abierto and c.manager_id is null")
-  ).rows;
+  void temporadaId;
+  await rotarTransferiblesBots(tx, rng);
+  await moverMercado(tx, jornada, rng);
+}
+
+/** Los bots ponen y quitan jugadores de su lista de transferibles. */
+async function rotarTransferiblesBots(tx: Transaction, rng: Rng): Promise<void> {
+  const bots = (await tx.query<{ id: string }>("select c.id from clubes c join grupos g on g.id = c.grupo_id where g.abierto and c.manager_id is null")).rows;
   for (const b of bots) {
     const enVenta = (await tx.query<{ n: number }>("select count(*)::int as n from jugadores where club_id = $1 and precio_venta is not null", [b.id])).rows[0].n;
     if (enVenta < 2 && rng() < 0.25) {
       const candidato = (
         await tx.query<{ id: string; valor: number }>(
-          `select id, valor_mercado::float8 as valor from jugadores where club_id = $1 and precio_venta is null and not retirado
-            order by random() limit 1`,
+          "select id, valor_mercado::float8 as valor from jugadores where club_id = $1 and precio_venta is null and not retirado order by random() limit 1",
           [b.id],
         )
       ).rows[0];
@@ -272,40 +286,7 @@ export async function actividadMercadoJornada(tx: Transaction, temporadaId: numb
         await tx.query("update jugadores set precio_venta = $2 where id = $1", [candidato.id, Math.round((candidato.valor * uniforme(rng, min, max)) / 1000) * 1000]);
       }
     } else if (enVenta > 0 && rng() < 0.1) {
-      await tx.query(
-        "update jugadores set precio_venta = null where id = (select id from jugadores where club_id = $1 and precio_venta is not null order by random() limit 1)",
-        [b.id],
-      );
+      await tx.query("update jugadores set precio_venta = null where id = (select id from jugadores where club_id = $1 and precio_venta is not null order by random() limit 1)", [b.id]);
     }
-  }
-
-  // Ofertas de los bots por los jugadores en venta del mánager.
-  if (!ventanaAbierta(c.jugadas, c.fase)) return;
-  const enVenta = (
-    await tx.query<{ id: string; nombre: string; apellido: string; club: string; precio: number; valor: number; media: number; posicion: "POR" | "DEF" | "MED" | "DEL"; edad: number }>(
-      `select j.id, j.nombre, j.apellido, j.club_id as club, j.precio_venta::float8 as precio, j.valor_mercado::float8 as valor,
-              j.media::float8 as media, j.posicion, date_part('year', age((select inicio from temporadas where actual), j.fecha_nacimiento))::int as edad
-         from jugadores j join clubes c on c.id = j.club_id where c.manager_id is not null and j.precio_venta is not null`,
-    )
-  ).rows;
-  for (const j of enVenta) {
-    const ratio = j.precio / Math.max(1, j.valor);
-    const probabilidad = Math.max(0, Math.min(0.35, 0.35 * ((1.3 - ratio) / 0.3)));
-    if (rng() >= probabilidad || bots.length === 0) continue;
-    const comprador = bots[Math.floor(rng() * bots.length)].id;
-    const nombreComprador = (await tx.query<{ n: string }>("select nombre as n from clubes where id = $1", [comprador])).rows[0].n;
-    await tx.query("update jugadores set club_id = $2, precio_venta = null, dorsal = null, foco = null where id = $1", [j.id, comprador]);
-    await movimiento(tx, j.club, temporadaId, jornada, "Traspasos", j.precio);
-    await movimiento(tx, comprador, temporadaId, jornada, "Fichajes", -j.precio);
-    await tx.query(
-      `update clubes set planteamiento = jsonb_set(jsonb_set(planteamiento,
-          '{once}', (select coalesce(jsonb_agg(case when x = to_jsonb($2::text) then 'null'::jsonb else x end), '[]') from jsonb_array_elements(planteamiento->'once') x)),
-          '{banquillo}', (select coalesce(jsonb_agg(x), '[]') from jsonb_array_elements(planteamiento->'banquillo') x where x <> to_jsonb($2::text)))
-        where id = $1 and planteamiento is not null`,
-      [j.club, j.id],
-    );
-    await publicarNoticia(tx, j.club, "venta", `Vendido: ${j.nombre} ${j.apellido}`,
-      `${nombreComprador} paga ${j.precio.toLocaleString("es-ES")} € por su traspaso.`, jornada);
-    await publicarEvento(tx, j.club, { tipo: "venta", jugador: `${j.nombre} ${j.apellido}`, posicion: j.posicion, media: j.media, edad: j.edad, precio: j.precio, comprador: nombreComprador });
   }
 }

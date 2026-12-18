@@ -167,4 +167,41 @@ describe("gestión deportiva en una partida local", () => {
     expect(datos.plantilla.length).toBeGreaterThan(14);
     expect(datos.textoAmbiente.length).toBeGreaterThan(0);
   });
+  it("las ofertas por tus jugadores se aceptan, se contraofertan o caducan", async () => {
+    const ofertas = await import("./ofertas");
+    const bots = (await m.bd.query<{ id: string }>("select id from clubes where manager_id is null limit 1")).rows[0].id;
+    const jugadores = (await m.bd.query<{ id: string }>("select id from jugadores where club_id = $1 and ficha = 'primer_equipo' and not retirado order by media desc limit 3", [clubId])).rows.map((r) => r.id);
+    const crear = async (jugador: string, importe: number, techo: number, caduca = 99) =>
+      (
+        await m.bd.query<{ id: number }>(
+          `insert into ofertas_mercado (club_id, comprador_id, jugador_id, importe, techo, motivo, jornada, caduca_jornada)
+           values ($1, $2, $3, $4, $5, 'interes', 1, $6) returning id::int as id`,
+          [clubId, bots, jugador, importe, techo, caduca],
+        )
+      ).rows[0].id;
+
+    // Aceptar: el jugador cambia de club y entra el dinero.
+    const a = await crear(jugadores[0], 500_000, 600_000);
+    await ofertas.aceptarOfertaJugador(clubId, a);
+    expect((await m.bd.query<{ club_id: string }>("select club_id from jugadores where id = $1", [jugadores[0]])).rows[0].club_id).toBe(bots);
+    await expect(ofertas.aceptarOfertaJugador(clubId, a)).rejects.toThrow("ya no está vigente");
+
+    // Contraoferta que cabe en el techo: se cierra a ese precio.
+    const b = await crear(jugadores[1], 100_000, 125_000);
+    const r1 = await ofertas.contraofertarJugador(clubId, b, 20);
+    expect(r1.cerrada).toBe(true);
+
+    // Contraoferta que se pasa: el comprador se retira y el jugador se queda.
+    const c = await crear(jugadores[2], 100_000, 105_000);
+    const r2 = await ofertas.contraofertarJugador(clubId, c, 30);
+    expect(r2.cerrada).toBe(false);
+    expect((await m.bd.query<{ club_id: string }>("select club_id from jugadores where id = $1", [jugadores[2]])).rows[0].club_id).toBe(clubId);
+
+    // Las que nadie responde caducan al avanzar el calendario.
+    const otro = (await m.bd.query<{ id: string }>("select id from jugadores where club_id = $1 and not retirado limit 1", [clubId])).rows[0].id;
+    const d = await crear(otro, 10_000, 20_000, 0);
+    await m.bd.transaction((tx) => ofertas.moverMercado(tx, 5, () => 0.99));
+    expect((await m.bd.query<{ estado: string }>("select estado from ofertas_mercado where id = $1", [d])).rows[0].estado).toBe("caducada");
+    expect((await ofertas.ofertasRecibidas(clubId)).length).toBe(0);
+  });
 });

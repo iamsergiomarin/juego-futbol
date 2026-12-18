@@ -305,3 +305,24 @@ export const RIVALIDAD = {
   /** Probabilidad de que la prensa pida declaraciones antes de un partido corriente. */
   probabilidadPrevia: 0.5,
 } as const;
+
+/** Ofertas de los bots por los jugadores del mánager y movimiento entre bots. */
+export const OFERTAS = {
+  /** Jornadas que sigue viva una oferta antes de caducar. */
+  duracionJornadas: 2,
+  maximoPendientes: 3,
+  /** Jugadores más valiosos del mánager por los que puede llegar una oferta sin estar en venta. */
+  clave: 8,
+  probabilidadInteres: 0.05,
+  /** Oferta por un jugador en venta: fracción del precio pedido. */
+  fraccionEnVenta: [0.85, 1.0] as [number, number],
+  /** Oferta por un jugador que no está en venta: múltiplo de su valor. */
+  multiploInteres: [1.15, 1.5] as [number, number],
+  /** Hasta dónde sube el comprador (oculto): sobre su oferta en un interés, sobre precio o valor en una venta. */
+  techoInteres: [1.05, 1.35] as [number, number],
+  techoEnVenta: [1.0, 1.2] as [number, number],
+  /** Subidas que se pueden pedir en la contraoferta única. */
+  contraofertas: [10, 20, 30] as number[],
+  /** Probabilidad por jornada de que un bot compre a otro un transferible. */
+  traspasoEntreBots: 0.2,
+} as const;

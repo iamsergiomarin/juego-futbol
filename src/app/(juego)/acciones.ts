@@ -8,6 +8,7 @@ import { modoLocal } from "@/servidor/bd";
 import { managerLocal } from "@/servidor/consultas";
 import { jugarSiguienteJornada, pasarDia } from "@/servidor/liga";
 import { ErrorMercado, ficharJugador, ponerEnVenta, renovarContrato } from "@/servidor/mercado";
+import { aceptarOfertaJugador, contraofertarJugador, rechazarOfertaJugador } from "@/servidor/ofertas";
 import { ErrorGrada, publicarComunicado } from "@/servidor/grada";
 import { darFicha, ErrorFilial, pasarAlFilial, volverALaAcademia } from "@/servidor/filial";
 import { ErrorCantera, liberarJuvenil, subirJuvenil } from "@/servidor/cantera";
@@ -127,6 +128,29 @@ export async function fichar(formulario: FormData): Promise<void> {
     volver(volverA, { ok: `${nombre} ya es jugador del club.` });
   } catch (e) {
     if (e instanceof ErrorMercado) volver(volverA, { error: e.message });
+    throw e;
+  }
+}
+
+/** Responde a una oferta de otro club por un jugador tuyo. */
+export async function responderOfertaJugador(formulario: FormData): Promise<void> {
+  const club = await miClub();
+  const id = Number(formulario.get("id"));
+  const accion = String(formulario.get("accion"));
+  const destino = "/equipo/mercado";
+  try {
+    if (accion === "aceptar") volver(destino, { ok: await aceptarOfertaJugador(club, id) });
+    if (accion === "rechazar") {
+      await rechazarOfertaJugador(club, id);
+      volver(destino, { ok: "Oferta rechazada." });
+    }
+    if (accion.startsWith("contra")) {
+      const r = await contraofertarJugador(club, id, Number(accion.slice(6)));
+      volver(destino, r.cerrada ? { ok: r.texto } : { error: r.texto });
+    }
+    volver(destino, { error: "Acción no válida." });
+  } catch (e) {
+    if (e instanceof ErrorMercado) volver(destino, { error: e.message });
     throw e;
   }
 }

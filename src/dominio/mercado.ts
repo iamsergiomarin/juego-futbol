@@ -1,7 +1,8 @@
 /**
  * Valor de mercado, salarios y reglas de fichajes.
  */
-import { LIGA, MERCADO, division, valorOrientativo, type NivelDivision } from "./reglas";
+import { uniforme, type Rng } from "@/motor";
+import { LIGA, MERCADO, OFERTAS, division, valorOrientativo, type NivelDivision } from "./reglas";
 
 export function factorEdadValor(edad: number): number {
   if (edad <= 21) return 1.6;
@@ -63,4 +64,55 @@ export function rangoAproximado(real: number, margen: number, semilla: string): 
   const desplazamiento = ((h >>> 0) % (margen + 1));
   const bajo = Math.max(1, real - desplazamiento);
   return [bajo, Math.min(100, bajo + margen)];
+}
+
+function hash(semilla: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < semilla.length; i++) h = Math.imul(h ^ semilla.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+export interface OfertaBot {
+  importe: number;
+  /** Lo máximo que pagaría el comprador (oculto para el mánager). */
+  techo: number;
+  motivo: "en_venta" | "interes";
+}
+
+/** Lo que ofrece un bot por un jugador: más ajustado al precio si está en venta, por encima del valor si no. */
+export function crearOfertaBot(rng: Rng, j: { precio: number | null; valor: number }): OfertaBot {
+  const redondear = (n: number) => Math.round(n / 1000) * 1000;
+  if (j.precio != null) {
+    return {
+      motivo: "en_venta",
+      importe: redondear(j.precio * uniforme(rng, ...OFERTAS.fraccionEnVenta)),
+      techo: redondear(Math.max(j.precio, j.valor * 1.05) * uniforme(rng, ...OFERTAS.techoEnVenta)),
+    };
+  }
+  const importe = redondear(j.valor * uniforme(rng, ...OFERTAS.multiploInteres));
+  return { motivo: "interes", importe, techo: redondear(importe * uniforme(rng, ...OFERTAS.techoInteres)) };
+}
+
+/** Importe de la contraoferta al subir un porcentaje sobre la oferta. */
+export function importeContra(oferta: number, porcentaje: number): number {
+  return Math.round((oferta * (1 + porcentaje / 100)) / 1000) * 1000;
+}
+
+export interface ContextoFichaje {
+  /** Media de los ocho mejores de tu plantilla. */
+  mediaTop: number;
+  ambiente: number;
+  confianza: number;
+}
+
+/**
+ * Hay jugadores que no quieren venir. La decisión es estable (no cambia al recargar la pantalla) y
+ * se muestra antes de intentar el fichaje.
+ */
+export function rechazoFichaje(j: { id: string; personalidad: string; media: number }, ctx: ContextoFichaje): string | null {
+  const azar = hash(`${j.id}:fichaje`) % 100;
+  if (j.personalidad === "ambicioso" && j.media >= ctx.mediaTop + 0.4 && azar < 70) return "quiere un proyecto más ambicioso: aquí no sería de los mejores";
+  if (j.personalidad === "profesional" && ctx.ambiente < 40) return "no quiere un vestuario tan roto";
+  if (j.personalidad === "lider" && ctx.confianza < 35) return "no se fía del proyecto: la directiva no respalda al mánager";
+  return null;
 }
