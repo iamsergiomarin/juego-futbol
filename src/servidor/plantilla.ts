@@ -153,9 +153,20 @@ export async function equipoParaPartido(
   });
 
   const huecos = puestos(planteamiento.formacion);
-  const titulares = planteamiento.once
-    .map((id, i) => (id && porId.has(id) ? aMotor(porId.get(id)!, huecos[i]) : null))
-    .filter((j): j is JugadorPartido => j !== null);
+  // Si faltan jugadores para completar el once (plantilla vaciada o diezmada por lesiones), salen
+  // jugadores de relleno: el equipo nunca se queda sin once. Su identificador es un UUID válido que no
+  // corresponde a nadie, para que el guardado posterior del partido lo ignore sin errores.
+  const relleno = (i: number): JugadorPartido => ({
+    id: `${clubId.slice(0, 23)}-ffffffff${String(i).padStart(4, "0")}`,
+    nombre: "Jugador de relleno",
+    posicion: huecos[i],
+    atributos: {},
+    cansancioInicial: 0,
+  });
+  const titulares = huecos.map((_, i) => {
+    const id = planteamiento.once[i];
+    return id && porId.has(id) ? aMotor(porId.get(id)!, huecos[i]) : relleno(i);
+  });
   const banquillo = planteamiento.banquillo.filter((id) => porId.has(id)).map((id) => aMotor(porId.get(id)!, porId.get(id)!.posicion));
 
   return {

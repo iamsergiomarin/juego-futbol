@@ -1,7 +1,7 @@
 import type { Transaction } from "@electric-sql/pglite";
 import { uniforme, type Rng } from "@/motor";
 import { crearOfertaBot, importeContra, ventanaAbierta } from "@/dominio/mercado";
-import { OFERTAS } from "@/dominio/reglas";
+import { OFERTAS, PLANTILLA } from "@/dominio/reglas";
 import { bdLocal } from "./bd";
 import { publicarEvento } from "./grada";
 import { movimiento } from "./liga";
@@ -37,6 +37,12 @@ async function ventana(tx: Transaction): Promise<{ abierta: boolean; temporadaId
 
 /** Traspasa un jugador del mánager a otro club y deja constancia. */
 async function ejecutarVenta(tx: Transaction, o: { id: number; clubId: string; compradorId: string; jugadorId: string; importe: number }, temporadaId: number, jornada: number | null): Promise<string> {
+  const plantilla = (
+    await tx.query<{ n: number }>("select count(*)::int as n from jugadores where club_id = $1 and ficha = 'primer_equipo' and not retirado", [o.clubId])
+  ).rows[0].n;
+  if (plantilla <= PLANTILLA.minimoDisponibles) {
+    throw new ErrorMercado(`No puedes vender: te quedarías con menos de ${PLANTILLA.minimoDisponibles} jugadores en el primer equipo. Ficha antes a otro.`);
+  }
   const j = (
     await tx.query<{ nombre: string; apellido: string; media: number; posicion: Posicion; edad: number }>(
       `select nombre, apellido, media::float8 as media, posicion,

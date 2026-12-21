@@ -54,4 +54,14 @@ describe("partido en directo del mánager", () => {
     expect([p.goles_local, p.goles_visitante]).toEqual(antes.goles);
     expect(await directo.hayDirecto(bd, clubId)).toBe(false);
   });
+  it("un club sin jugadores sale al campo con un once de relleno y no rompe el partido", async () => {
+    await bd.query("update jugadores set club_id = null where club_id = $1", [clubId]);
+    await bd.query("update clubes set planteamiento = null where id = $1", [clubId]);
+    await directo.iniciarDirecto(clubId);
+    const v0 = (await directo.vistaDirecto(bd, clubId))!;
+    expect(v0.titulares.length).toBe(11);
+    for (let i = 0; i < 60 && !(await directo.vistaDirecto(bd, clubId))!.terminado; i++) await directo.avanzarDirecto(clubId, "final");
+    expect((await directo.vistaDirecto(bd, clubId))!.terminado).toBe(true);
+    await expect(liga.jugarSiguienteJornada()).resolves.not.toBeNull();
+  });
 });
