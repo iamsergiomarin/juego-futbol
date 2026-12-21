@@ -18,6 +18,7 @@ import { aceptarOferta, contraofertar, ErrorPatrocinio, rechazarOferta } from "@
 import { ErrorPlanteamiento, guardarEntrenamiento, guardarPlanteamiento } from "@/servidor/plantilla";
 import { ErrorTemporada, nuevaTemporada } from "@/servidor/temporada";
 import { decidirEnVestuario, ErrorVestuario } from "@/servidor/vestuario";
+import { avanzarDirecto, ErrorDirecto, iniciarDirecto, ordenarDirecto } from "@/servidor/directo";
 
 async function miClub(): Promise<string> {
   if (!modoLocal()) throw new Error("Solo disponible en el modo local.");
@@ -50,6 +51,50 @@ export async function avanzarJornadas(): Promise<void> {
   }
   revalidatePath("/", "layout");
   redirect("/inicio");
+}
+
+/** Empieza a ver el partido del mánager en directo. */
+export async function empezarDirecto(): Promise<void> {
+  const clubId = await miClub();
+  try {
+    await iniciarDirecto(clubId);
+  } catch (e) {
+    if (e instanceof ErrorDirecto) volver("/inicio", { error: e.message });
+    throw e;
+  }
+  redirect("/partido/directo");
+}
+
+/** Hace avanzar el partido en directo (lo llama el botón de seguir y los saltos). */
+export async function avanzarPartidoDirecto(destino: "minuto" | "descanso" | "final", n = 1): Promise<void> {
+  const clubId = await miClub();
+  try {
+    await avanzarDirecto(clubId, destino, n);
+  } catch (e) {
+    if (!(e instanceof ErrorDirecto)) throw e;
+  }
+}
+
+/** Órdenes del mánager durante el partido: táctica o cambio. */
+export async function ordenPartidoDirecto(formulario: FormData): Promise<void> {
+  const clubId = await miClub();
+  const tipo = String(formulario.get("tipo"));
+  try {
+    if (tipo === "tactica") {
+      const mentalidad = String(formulario.get("mentalidad")) as "defensiva" | "equilibrada" | "ofensiva";
+      const presion = String(formulario.get("presion")) as "baja" | "normal" | "alta";
+      await ordenarDirecto(clubId, { tipo: "tactica", mentalidad, presion });
+      volver("/partido/directo", { ok: "Orden dada. Se aplicará en la próxima interrupción del juego." });
+    }
+    if (tipo === "cambio") {
+      await ordenarDirecto(clubId, { tipo: "cambio", saleId: String(formulario.get("sale")), entraId: String(formulario.get("entra")) });
+      volver("/partido/directo", { ok: "Cambio pedido. Entrará en la próxima interrupción del juego." });
+    }
+    volver("/partido/directo", { error: "Orden no válida." });
+  } catch (e) {
+    if (e instanceof ErrorDirecto) volver("/partido/directo", { error: e.message });
+    throw e;
+  }
 }
 
 /** Pasa un día de entrenamiento (los días entre partidos se juegan de uno en uno). */

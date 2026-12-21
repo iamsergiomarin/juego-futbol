@@ -51,5 +51,9 @@ export const MIGRACIONES: { nombre: string; sql: string }[] = [
   {
     "nombre": "0013_ofertas_mercado.sql",
     "sql": "-- Ofertas de otros clubes por los jugadores del mánager: aceptar, rechazar o una contraoferta única.\ncreate table ofertas_mercado (\n  id bigserial primary key,\n  club_id uuid not null references clubes (id) on delete cascade,\n  comprador_id uuid not null references clubes (id) on delete cascade,\n  jugador_id uuid not null references jugadores (id) on delete cascade,\n  temporada_id int references temporadas (id),\n  importe bigint not null,\n  techo bigint not null,                         -- oculto: hasta dónde sube el comprador\n  motivo text not null check (motivo in ('en_venta', 'interes')),\n  jornada smallint not null,\n  caduca_jornada smallint not null,\n  estado text not null default 'pendiente' check (estado in ('pendiente', 'aceptada', 'rechazada', 'caducada')),\n  resultado text,\n  creada_en timestamptz not null default now()\n);\ncreate index ofertas_mercado_por_club on ofertas_mercado (club_id, estado);\n"
+  },
+  {
+    "nombre": "0014_partido_directo.sql",
+    "sql": "-- Partido en directo del mánager: se guarda la foto de los dos equipos, la semilla y las órdenes dadas.\n-- El motor es determinista, así que con eso se reconstruye el partido minuto a minuto.\ncreate table partidos_directo (\n  partido_id uuid primary key references partidos (id) on delete cascade,\n  club_id uuid not null references clubes (id) on delete cascade,\n  lado text not null check (lado in ('local', 'visitante')),\n  semilla double precision not null,\n  local jsonb not null,\n  visitante jsonb not null,\n  ordenes jsonb not null default '[]',\n  minuto smallint not null default 0,\n  creado_en timestamptz not null default now()\n);\n"
   }
 ];

@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { avanzarDia, avanzarJornadas } from "@/app/(juego)/acciones";
+import { avanzarDia, avanzarJornadas, empezarDirecto } from "@/app/(juego)/acciones";
 
 function Boton({ texto }: { texto: string }) {
   const { pending } = useFormStatus();
@@ -37,6 +37,17 @@ export function PasarDia() {
     <form action={avanzarDia}>
       <button type="submit" className="rounded-full border border-cesped px-4 py-2 text-sm font-semibold text-cesped hover:bg-cesped-suave">
         Pasar al siguiente día
+      </button>
+    </form>
+  );
+}
+
+/** Entra a ver el partido del mánager en directo, con cambios y táctica. */
+export function VerEnDirecto({ enCurso }: { enCurso: boolean }) {
+  return (
+    <form action={empezarDirecto}>
+      <button type="submit" className="rounded-full border border-albero px-4 py-2 text-sm font-semibold text-albero hover:bg-albero/10">
+        {enCurso ? "Volver al directo" : "Verlo en directo"}
       </button>
     </form>
   );

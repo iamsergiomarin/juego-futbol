@@ -26,6 +26,7 @@ import { publicarNoticia } from "./noticias";
 import { esDerbi, textoResultadoDerbi } from "@/dominio/rivalidad";
 import { clubesDelGrupo } from "./rivalidad";
 import { generarDecisiones, resolverCaducadas } from "./vestuario";
+import { resultadoDirecto } from "./directo";
 import { equipoParaPartido, estadoSemana, jugadoresEstado, planEntrenamiento, type JugadorEstado } from "./plantilla";
 import { avanzarPlayoff, crearPlayoff } from "./temporada";
 
@@ -133,9 +134,11 @@ interface PartidoPendiente {
 
 /** Simula un partido y aplica todas sus consecuencias. Devuelve los lesionados en el partido. */
 async function jugarPartido(tx: Transaction, t: { id: number }, jornada: number, p: PartidoPendiente, lesiones: LesionPartido[]): Promise<Set<string>> {
-  const prep = [await equipoParaPartido(tx, p.local), await equipoParaPartido(tx, p.visitante)];
-  const [local, visitante] = prep.map((x) => x.equipo) as [EquipoPartido, EquipoPartido];
-  const r = simularPartido(local, visitante, p.semilla);
+  // Si el mánager ha visto este partido en directo, vale lo que ha pasado en él.
+  const directo = await resultadoDirecto(tx, p.id);
+  const prep = directo ? [] : [await equipoParaPartido(tx, p.local), await equipoParaPartido(tx, p.visitante)];
+  const [local, visitante] = directo ? directo.equipos : (prep.map((x) => x.equipo) as [EquipoPartido, EquipoPartido]);
+  const r = directo ? directo.resultado : simularPartido(local, visitante, p.semilla);
   const rng = crearRng(p.semilla + 1);
 
   // Avisos de alineación: el segundo entrenador tuvo que cubrir bajas.
@@ -442,6 +445,7 @@ export async function jugarSiguienteJornada(): Promise<ResultadoJornada | null> 
     const lesionados = new Set<string>();
     const lesionesPartido: LesionPartido[] = [];
     for (const p of partidos) for (const id of await jugarPartido(tx, t, siguiente, p, lesionesPartido)) lesionados.add(id);
+    await tx.query("delete from partidos_directo where partido_id = any($1::uuid[])", [partidos.map((p) => p.id)]);
     // La grada reacciona a los resultados (antes de que el calendario avance al playoff).
     await publicarJornada(tx, siguiente, partidos, lesionesPartido);
     // Las obras que ya han cumplido su plazo se inauguran; a mitad de curso, Día de la Cantera.

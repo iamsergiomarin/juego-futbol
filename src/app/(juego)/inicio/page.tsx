@@ -4,11 +4,12 @@ import { situacion, textoConfianza, textoObjetivo } from "@/dominio/directiva";
 import { Escudo } from "@/componentes/Escudo";
 import { formatoDiaLargo, formatoEuros, formatoFechaHora, formatoSigno } from "@/componentes/formato";
 import { Aviso } from "@/componentes/juego/Aviso";
-import { BotonesJornada, PasarDia } from "@/componentes/juego/BotonesJornada";
+import { BotonesJornada, PasarDia, VerEnDirecto } from "@/componentes/juego/BotonesJornada";
 import { NOMBRE_DIA } from "@/dominio/entrenamiento";
 import { Caja } from "@/componentes/juego/Caja";
 import { TablaClasificacion } from "@/componentes/juego/Clasificacion";
 import { rivalDelClub } from "@/servidor/rivalidad";
+import { hayDirecto } from "@/servidor/directo";
 import { Novedades } from "@/componentes/juego/Novedades";
 import { BarraAnimo, Publicacion } from "@/componentes/juego/Publicacion";
 import { PartidosDelClub } from "@/componentes/juego/Partidos";
@@ -61,6 +62,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
   const semana = await estadoSemana(bd);
   const [proximo, ...siguientes] = pendientes;
   const rival = await rivalDelClub(bd, club.id);
+  const enDirecto = await hayDirecto(bd, club.id);
   const esDerbi = !!proximo && proximo.competicion === "liga" && !!rival && (proximo.local.id === rival.id || proximo.visitante.id === rival.id);
   const mia = tabla.find((f) => f.id === club.id);
   const bajas = jugadores.filter((j) => j.jornadasLesion > 0).length;
@@ -148,6 +150,7 @@ export default async function Inicio({ searchParams }: { searchParams: Promise<{
                 )}
                 <div className="flex flex-wrap items-center gap-3">
                   {modoLocal() && semana.diasPendientes > 0 ? <PasarDia /> : null}
+                  {modoLocal() ? <VerEnDirecto enCurso={enDirecto} /> : null}
                   <BotonesJornada local={modoLocal()} cuando={formatoFechaHora(proximo.inicio)} />
                 </div>
               </div>

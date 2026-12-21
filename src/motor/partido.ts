@@ -168,6 +168,34 @@ export class SimuladorPartido {
     return [...this.goles];
   }
 
+  /** Foto del equipo en este momento: quién juega, cuánto cansancio acumula y cuántos cambios quedan. */
+  instantanea(lado: Lado): {
+    titulares: { id: string; nombre: string; posicion: Posicion; cansancio: number }[];
+    banquillo: { id: string; nombre: string; posicion: Posicion; cansancio: number }[];
+    tactica: Tactica;
+    cambios: number;
+    maximoCambios: number;
+    pendientes: number;
+    cambiosPendientes: number;
+  } {
+    const eq = this.equipos[lado];
+    const foto = (j: JugadorPartido) => ({
+      id: j.id,
+      nombre: j.nombre,
+      posicion: j.posicion,
+      cansancio: Math.round((eq.cansancio.get(j.id) ?? j.cansancioInicial ?? 0) * 100) / 100,
+    });
+    return {
+      titulares: eq.titulares.map(foto),
+      banquillo: eq.banquillo.map(foto),
+      tactica: { ...eq.tactica },
+      cambios: eq.cambios,
+      maximoCambios: REGLAS_PARTIDO.maximoCambios,
+      pendientes: eq.pendientes.length,
+      cambiosPendientes: eq.pendientes.filter((o) => o.tipo === "cambio").length,
+    };
+  }
+
   /** Orden del mánager: queda pendiente hasta la siguiente interrupción del juego. */
   darOrden(lado: Lado, orden: Orden): void {
     this.equipos[lado].pendientes.push(orden);
