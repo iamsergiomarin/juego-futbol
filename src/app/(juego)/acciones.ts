@@ -23,7 +23,7 @@ import { avanzarDirecto, ErrorDirecto, iniciarDirecto, ordenarDirecto } from "@/
 async function miClub(): Promise<string> {
   if (!modoLocal()) throw new Error("Solo disponible en el modo local.");
   const m = await managerLocal();
-  if (!m) redirect("/nuevo");
+  if (!m) redirect("/");
   return m.clubId;
 }
 

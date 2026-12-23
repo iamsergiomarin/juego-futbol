@@ -75,7 +75,7 @@ describe("gestión deportiva en una partida local", () => {
   });
 
   it("ficha un agente libre en pretemporada y no permite traspasos con la ventana cerrada", async () => {
-    const libres = await m.mercado.ofertasMercado(clubId, { tipo: "libres" });
+    const libres = (await m.mercado.ofertasMercado(clubId, { tipo: "libres" })).filter((j) => !j.reacio);
     expect(libres.length).toBeGreaterThan(10);
     const cajaAntes = (await m.mercado.estadoMercado(clubId)).caja;
     await m.mercado.ficharJugador(clubId, libres[0].id, 2);
@@ -83,7 +83,7 @@ describe("gestión deportiva en una partida local", () => {
     expect((await m.mercado.estadoMercado(clubId)).caja).toBeLessThan(cajaAntes);
 
     await m.liga.jugarJornadas(3);
-    const transferibles = await m.mercado.ofertasMercado(clubId, { tipo: "transferibles" });
+    const transferibles = (await m.mercado.ofertasMercado(clubId, { tipo: "transferibles" })).filter((j) => !j.reacio);
     if (transferibles.length > 0) {
       await expect(m.mercado.ficharJugador(clubId, transferibles[0].id, 1)).rejects.toThrow("ventana de traspasos está cerrada");
     }

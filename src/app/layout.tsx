@@ -3,7 +3,11 @@ import "@fontsource/barlow/400.css";
 import "@fontsource/barlow/600.css";
 import "@fontsource/barlow-condensed/600.css";
 import "@fontsource/barlow-condensed/700.css";
+import { leerOpciones } from "@/servidor/indicePartidas";
 import "./globals.css";
+
+// El aspecto elegido en Opciones se lee en cada visita, no al compilar.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Mánager de fútbol",
@@ -17,7 +21,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="es">
+    <html lang="es" data-tema={leerOpciones().tema}>
       <body className="antialiased">{children}</body>
     </html>
   );

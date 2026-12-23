@@ -1,11 +1,13 @@
+import fs from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
+import { ORIGINAL, carpetaDe, leerIndice } from "./indicePartidas";
 import { MIGRACIONES } from "./migraciones.generadas";
 
 /**
  * Base de datos.
  *
  * - Modo local (aplicación de escritorio y desarrollo): PostgreSQL incrustado (PGlite)
- *   guardado en la carpeta indicada por DATOS_LOCALES. Usa las mismas migraciones que Supabase.
+ *   guardado en la carpeta de la partida abierta (ver indicePartidas.ts). Usa las mismas migraciones que Supabase.
  * - Modo online: Supabase (pendiente de conectar).
  */
 
@@ -26,9 +28,10 @@ export function modoLocal(): boolean {
   return Boolean(process.env.DATOS_LOCALES);
 }
 
-const cache = globalThis as unknown as { __bdLocal?: Promise<PGlite> };
+const cache = globalThis as unknown as { __bdLocal?: Promise<PGlite>; __partida?: string };
 
 async function abrirLocal(carpeta: string): Promise<PGlite> {
+  if (carpeta !== "memoria") fs.mkdirSync(carpeta, { recursive: true });
   const bd = await PGlite.create(carpeta === "memoria" ? undefined : carpeta);
   await bd.exec(PREPARACION_LOCAL);
   const aplicadas = new Set(
@@ -44,11 +47,32 @@ async function abrirLocal(carpeta: string): Promise<PGlite> {
   return bd;
 }
 
-/** Abre (y migra la primera vez) la base de datos local. Una sola instancia por proceso. */
+/** Identificador de la partida abierta: la elegida en el menú o, si no se ha elegido ninguna, la última que se jugó. */
+export function partidaAbierta(): string {
+  return (cache.__partida ??= leerIndice().ultima ?? ORIGINAL);
+}
+
+/** Cierra la base de datos abierta, si la hay, y suelta sus ficheros. */
+export async function cerrarBd(): Promise<void> {
+  const abierta = cache.__bdLocal;
+  cache.__bdLocal = undefined;
+  cache.__partida = undefined;
+  if (abierta) await abierta.then((bd) => bd.close()).catch((e) => console.error("Al cerrar la partida:", e));
+}
+
+/** Cambia de partida: cierra la que hubiera y deja preparada la nueva. */
+export async function abrirPartida(id: string): Promise<PGlite> {
+  if (cache.__bdLocal && partidaAbierta() === id) return cache.__bdLocal;
+  carpetaDe(id);
+  await cerrarBd();
+  cache.__partida = id;
+  return bdLocal();
+}
+
+/** Abre (y migra la primera vez) la base de datos de la partida en curso. Una sola instancia por proceso. */
 export function bdLocal(): Promise<PGlite> {
-  const carpeta = process.env.DATOS_LOCALES;
-  if (!carpeta) throw new Error("DATOS_LOCALES no está definido: no hay base de datos local.");
-  cache.__bdLocal ??= abrirLocal(carpeta).catch((e) => {
+  if (!process.env.DATOS_LOCALES) throw new Error("DATOS_LOCALES no está definido: no hay base de datos local.");
+  cache.__bdLocal ??= abrirLocal(carpetaDe(partidaAbierta())).catch((e) => {
     cache.__bdLocal = undefined;
     throw e;
   });

@@ -49,7 +49,7 @@ jobs:
           if (-not $html) { throw "El servidor no respondió" }
           if ($html -notmatch "base de datos lista") { throw "La base de datos local no se abrió" }
           if ($html -notmatch "Minuto a minuto") { throw "No se simuló el partido" }
-          if ($entrada -notmatch "Funda tu club") { throw "La portada no lleva a crear el club" }
+          if ($entrada -notmatch "Nueva partida") { throw "La portada no muestra el menú principal" }
           Write-Host "Servidor empaquetado OK"
 
       - name: Crear el instalador

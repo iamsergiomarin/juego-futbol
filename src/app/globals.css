@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-tema="claro"]) *) {
+      @slot;
+    }
+  }
+  &:where(:root[data-tema="oscuro"] *) {
+    @slot;
+  }
+}
+
 :root {
   --fondo: #f6f5f1;
   --superficie: #ffffff;
@@ -18,8 +29,10 @@
   --noche: #12351f;
 }
 
+/* Oscuro: si lo pide el sistema (y no se ha elegido «Claro» en Opciones) o si se ha elegido «Oscuro». Los dos bloques van iguales. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-tema="claro"]) {
+    color-scheme: dark;
     --fondo: #121411;
     --superficie: #1b1e1a;
     --texto: #ecebe6;
@@ -33,6 +46,21 @@
     --cielo-bajo: #27403a;
     --colina: #1d3a2a;
   }
+}
+:root[data-tema="oscuro"] {
+  color-scheme: dark;
+  --fondo: #121411;
+  --superficie: #1b1e1a;
+  --texto: #ecebe6;
+  --suave: #9a9e95;
+  --borde: #2c302a;
+  --cesped: #5cc283;
+  --cesped-suave: #1f3326;
+  --rival: #e0ad5c;
+  --rival-suave: #3a2e1b;
+  --cielo-alto: #0f1f33;
+  --cielo-bajo: #27403a;
+  --colina: #1d3a2a;
 }
 
 @theme inline {

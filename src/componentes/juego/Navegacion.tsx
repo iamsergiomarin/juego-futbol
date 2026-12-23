@@ -58,6 +58,9 @@ export function Navegacion({
             Jornada {Math.min(temporada.jugadas + 1, temporada.total)} de {temporada.total}
           </div>
         ) : null}
+        <Link href="/" className="titulo shrink-0 rounded-md border border-tiza/40 px-3 py-1 text-lg font-semibold text-tiza/85 hover:bg-white/10 hover:text-tiza focus-visible:outline-2 focus-visible:outline-tiza">
+          Menú
+        </Link>
       </div>
     </header>
   );

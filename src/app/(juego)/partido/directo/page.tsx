@@ -6,12 +6,16 @@ import { ControlDirecto } from "@/componentes/juego/ControlDirecto";
 import { FormularioCambio } from "@/componentes/juego/FormularioCambio";
 import { BotonesJornada } from "@/componentes/juego/BotonesJornada";
 import { bdLocal } from "@/servidor/bd";
+import { leerOpciones } from "@/servidor/indicePartidas";
 import { managerLocal } from "@/servidor/consultas";
 import { vistaDirecto } from "@/servidor/directo";
 import { modoLocal } from "@/servidor/bd";
 import { ordenPartidoDirecto } from "../../acciones";
 
 export const dynamic = "force-dynamic";
+
+/** Milisegundos por minuto de juego según la velocidad elegida en Opciones. */
+const PAUSA = { lenta: 1600, normal: 900, rapida: 350 } as const;
 
 const ICONO: Record<string, string> = { gol: "⚽", ocasion: "·", cambio: "⇄", tactica: "✎", condicional: "✎", descanso: "◐", final: "■" };
 const POSICION: Record<string, string> = { POR: "POR", DEF: "DEF", MED: "MED", DEL: "DEL" };
@@ -58,7 +62,7 @@ export default async function Directo({ searchParams }: { searchParams: Promise<
       </section>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <ControlDirecto minuto={v.minuto} terminado={v.terminado} />
+        <ControlDirecto minuto={v.minuto} terminado={v.terminado} pausa={PAUSA[leerOpciones().velocidadDirecto]} />
         {v.terminado && modoLocal() ? <BotonesJornada local texto="Cerrar la jornada" /> : null}
       </div>
 

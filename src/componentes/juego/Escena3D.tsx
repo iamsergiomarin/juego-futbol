@@ -352,14 +352,21 @@ export function Escena3D({ edificios, elegido, onElegir, onFallo, principal, sec
     cont.prepend(renderer.domElement);
     renderer.domElement.className = "block h-full w-full touch-pan-y";
 
-    const oscuro = window.matchMedia("(prefers-color-scheme: dark)");
+    const sistema = window.matchMedia("(prefers-color-scheme: dark)");
+    // Manda el aspecto elegido en Opciones; si no hay, el del sistema.
+    const tema = document.documentElement.dataset.tema;
+    const oscuro = {
+      get matches() {
+        return tema === "oscuro" || (tema !== "claro" && sistema.matches);
+      },
+    };
     const escena = new THREE.Scene();
     const pintarCielo = () => {
       escena.background = new THREE.Color(oscuro.matches ? "#0f1f33" : "#bcd8e6");
 
     };
     pintarCielo();
-    oscuro.addEventListener("change", pintarCielo);
+    sistema.addEventListener("change", pintarCielo);
 
     escena.add(new THREE.HemisphereLight("#ffffff", "#5b8a62", oscuro.matches ? 0.8 : 1.15));
     const sol = new THREE.DirectionalLight("#fff4de", oscuro.matches ? 1.0 : 2.0);
@@ -579,7 +586,7 @@ export function Escena3D({ edificios, elegido, onElegir, onFallo, principal, sec
     return () => {
       activo = false;
       observador.disconnect();
-      oscuro.removeEventListener("change", pintarCielo);
+      sistema.removeEventListener("change", pintarCielo);
       renderer.domElement.removeEventListener("pointerdown", abajo);
       renderer.domElement.removeEventListener("pointerup", arriba);
       controles.dispose();

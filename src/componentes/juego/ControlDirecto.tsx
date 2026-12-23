@@ -7,7 +7,7 @@ import { avanzarPartidoDirecto } from "@/app/(juego)/acciones";
 const boton = "rounded-full border border-borde px-3.5 py-1.5 text-sm font-semibold hover:bg-fondo disabled:opacity-40";
 
 /** Mando del partido: seguirlo minuto a minuto, saltar al descanso o al final. Se para solo cuando cae un gol. */
-export function ControlDirecto({ minuto, terminado }: { minuto: number; terminado: boolean }) {
+export function ControlDirecto({ minuto, terminado, pausa = 900 }: { minuto: number; terminado: boolean; /** Milisegundos por minuto de juego. */ pausa?: number }) {
   const router = useRouter();
   const [jugando, setJugando] = useState(false);
   const [ocupado, empezar] = useTransition();
@@ -19,9 +19,9 @@ export function ControlDirecto({ minuto, terminado }: { minuto: number; terminad
         await avanzarPartidoDirecto("minuto", 1);
         router.refresh();
       });
-    }, 900);
+    }, pausa);
     return () => clearTimeout(t);
-  }, [jugando, terminado, minuto, router]);
+  }, [jugando, terminado, minuto, router, pausa]);
 
   function saltar(destino: "minuto" | "descanso" | "final", n = 1) {
     setJugando(false);

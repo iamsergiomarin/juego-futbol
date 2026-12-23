@@ -39,7 +39,7 @@ describe("La Grada en una partida local", () => {
   });
 
   it("reacciona a un fichaje", async () => {
-    const libres = await m.mercado.ofertasMercado(clubId, { tipo: "libres" });
+    const libres = (await m.mercado.ofertasMercado(clubId, { tipo: "libres" })).filter((j) => !j.reacio);
     const nombre = await m.mercado.ficharJugador(clubId, libres[0].id, 2);
     const linea = await m.grada.lineaDeTiempo(m.bd, clubId);
     expect(linea.filter((p) => p.texto.includes(nombre)).length).toBeGreaterThanOrEqual(3);

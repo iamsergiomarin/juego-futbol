@@ -1,7 +1,9 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { crearPartidaLocal, ErrorCreacion, validarClub, type DatosClubNuevo, type ErroresClub } from "@/servidor/mundo";
+import { nuevaPartida } from "@/servidor/partidas";
+import { ErrorCreacion, validarClub, type DatosClubNuevo, type ErroresClub } from "@/servidor/mundo";
 
 export interface EstadoFormulario {
   datos: DatosClubNuevo;
@@ -22,10 +24,11 @@ export async function crearClub(_previo: EstadoFormulario, formulario: FormData)
   const errores = validarClub(datos);
   if (Object.keys(errores).length > 0) return { datos, errores };
   try {
-    await crearPartidaLocal(datos);
+    await nuevaPartida(datos);
   } catch (e) {
     if (e instanceof ErrorCreacion) return { datos, errores: {}, error: e.message };
     throw e;
   }
+  revalidatePath("/", "layout");
   redirect("/inicio");
 }
