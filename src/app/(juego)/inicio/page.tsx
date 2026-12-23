@@ -26,6 +26,7 @@ import {
 import { estadoGrada, lineaDeTiempo } from "@/servidor/grada";
 import { ultimasNoticias } from "@/servidor/noticias";
 import { estadoSemana, jugadoresEstado, planteamientoClub } from "@/servidor/plantilla";
+import { asegurarPlantilla } from "@/servidor/plantillaMinima";
 import { resumenTemporada } from "@/servidor/temporada";
 import { empezarTemporada } from "../acciones";
 
@@ -42,6 +43,8 @@ const NOMBRE_DESENLACE = {
 export default async function Inicio({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const q = await searchParams;
   const manager = (await managerLocal())!;
+  // La página puede cargarse a la vez que el marco común: la reparación va antes de leer la plantilla.
+  await asegurarPlantilla(manager.clubId);
   const club = (await cabeceraClub(manager.clubId))!;
   const bd = await bdLocal();
   const [temporada, tabla, jugados, pendientes, economia, noticias, resumen, jugadores, grada, ultimasGrada, porHacer] = await Promise.all([

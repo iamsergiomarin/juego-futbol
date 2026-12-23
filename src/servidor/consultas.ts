@@ -503,11 +503,22 @@ export interface Pendiente {
   enlace: string;
 }
 
+/** Jugadores del club cuyo contrato acaba con la temporada en curso. */
+export async function contratosQueTerminan(clubId: string): Promise<number> {
+  const bd = await bdLocal();
+  return (
+    await bd.query<{ n: number }>(
+      "select count(*)::int as n from jugadores where club_id = $1 and not retirado and contrato_hasta <= (select numero from temporadas where actual)",
+      [clubId],
+    )
+  ).rows[0].n;
+}
+
 /** Cosas que esperan una decisión del mánager: ofertas de patrocinio, juveniles que se van y obras en marcha. */
 export async function pendientesDelClub(clubId: string): Promise<Pendiente[]> {
   const bd = await bdLocal();
   const una = async (sql: string) => (await bd.query<{ n: number }>(sql, [clubId])).rows[0].n;
-  const [ofertas, saleNadie, obras, piden, vestuario, traspasos] = await Promise.all([
+  const [ofertas, saleNadie, obras, piden, vestuario, traspasos, contratos] = await Promise.all([
     una("select count(*)::int as n from ofertas_patrocinio o join temporadas t on t.id = o.temporada_id where o.club_id = $1 and t.actual and o.estado = 'pendiente'"),
     una(`select count(*)::int as n from juveniles where club_id = $1 and estado = 'academia'
            and date_part('year', age((select inicio from temporadas where actual), fecha_nacimiento)) + 1 >= 19`),
@@ -516,10 +527,12 @@ export async function pendientesDelClub(clubId: string): Promise<Pendiente[]> {
            and (partidos_primer_equipo_temporada >= 10 or date_part('year', age((select inicio from temporadas where actual), fecha_nacimiento)) >= 22)`),
     una("select count(*)::int as n from decisiones_club where club_id = $1 and estado = 'pendiente'"),
     una("select count(*)::int as n from ofertas_mercado where club_id = $1 and estado = 'pendiente'"),
+    contratosQueTerminan(clubId),
   ]);
   const lista: Pendiente[] = [];
   if (vestuario > 0) lista.push({ texto: `${vestuario === 1 ? "Una decisión espera" : `${vestuario} decisiones esperan`} en el vestuario: hay que responder antes del partido.`, enlace: "/equipo/vestuario" });
   if (traspasos > 0) lista.push({ texto: `${traspasos} ${traspasos === 1 ? "oferta por un jugador tuyo espera" : "ofertas por jugadores tuyos esperan"} respuesta en el mercado.`, enlace: "/equipo/mercado" });
+  if (contratos > 0) lista.push({ texto: `${contratos} ${contratos === 1 ? "jugador termina" : "jugadores terminan"} contrato esta temporada: quien no renueve se irá libre.`, enlace: "/equipo" });
   if (ofertas > 0) lista.push({ texto: `${ofertas} ${ofertas === 1 ? "oferta de patrocinio espera" : "ofertas de patrocinio esperan"} respuesta.`, enlace: "/club/patrocinio" });
   if (saleNadie > 0) lista.push({ texto: `${saleNadie} ${saleNadie === 1 ? "juvenil cumple" : "juveniles cumplen"} la edad de salida: o contrato, o se van.`, enlace: "/equipo/cantera" });
   if (obras > 0) lista.push({ texto: `${obras} ${obras === 1 ? "obra se inaugura" : "obras se inauguran"} tras la próxima jornada.`, enlace: "/club/instalaciones" });

@@ -136,6 +136,13 @@ export const PLANTILLA = {
   partidosParaQuedarseArriba: 10,
   maximoMayores23EnFilial: 3,
   minimoDisponibles: 16,
+  /** Reparto por líneas de esos 16 cuando el club tiene que completar la plantilla. */
+  repartoMinimo: { POR: 2, DEF: 5, MED: 5, DEL: 4 },
+  /** Reparto que mantienen los bots de una temporada a otra. */
+  repartoBot: { POR: 2, DEF: 7, MED: 6, DEL: 5 },
+  /** Jóvenes que completan la plantilla: edad media y nivel respecto a la media del equipo. */
+  edadJovenesDeUrgencia: 19,
+  nivelJovenesDeUrgencia: 0.85,
 } as const;
 
 /**

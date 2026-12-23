@@ -1,10 +1,11 @@
 import type { Transaction } from "@electric-sql/pglite";
 import { crearRng, mediaJugador, semillaAleatoria, uniforme } from "@/motor";
 import { valorJugador } from "@/dominio/mercado";
-import { BOTS, LIGA, division, type NivelDivision } from "@/dominio/reglas";
+import { BOTS, LIGA, PLANTILLA, division, type NivelDivision } from "@/dominio/reglas";
 import { MERCADO_LOCAL } from "@/dominio/mercado";
 import { bdLocal } from "./bd";
 import { asegurarCalendario, movimiento } from "./liga";
+import { completarPlantillaBot, completarPlantillaManager } from "./plantillaMinima";
 import { generarAgentesLibres, insertarClubBot, isoFecha, nombresUsados, proximoLunes } from "./mundo";
 import { publicarEvento } from "./grada";
 import { liquidarPatrocinios } from "./patrocinio";
@@ -270,7 +271,8 @@ export async function nuevaTemporada(clubId: string): Promise<number> {
       )
     ).rows[0].id;
 
-    const mediaPropia = (await tx.query<{ m: number }>("select avg(media)::float8 as m from jugadores where club_id = $1", [clubId])).rows[0].m;
+    const mediaPropia =
+      (await tx.query<{ m: number | null }>("select avg(media)::float8 as m from jugadores where club_id = $1", [clubId])).rows[0].m ?? division(club.division).mediaTipica;
     let grupoActivo = club.grupo;
     let divisionActiva = club.division;
     const sube = (desenlace === "campeon" || desenlace === "ascenso") && club.division > 0;
@@ -352,6 +354,12 @@ export async function nuevaTemporada(clubId: string): Promise<number> {
       );
     }
 
+    // Nadie empieza la temporada sin plantilla: el mánager conserva al menos 16 jugadores y los bots reponen sus retiradas.
+    const completada = await completarPlantillaManager(tx, rng, clubId);
+    for (const b of (await tx.query<{ id: string }>("select id from clubes where grupo_id = $1 and manager_id is null", [grupoActivo])).rows) {
+      await completarPlantillaBot(tx, rng, b.id);
+    }
+
     // El planteamiento guardado puede tener jugadores que ya no están: se rehace al primer partido.
     await tx.query(
       `update clubes set planteamiento = null where id = $1 and exists (
@@ -366,7 +374,8 @@ export async function nuevaTemporada(clubId: string): Promise<number> {
 
     const textoAscenso = sube ? `¡Ascendemos a ${division(divisionActiva).nombre}! ` : "";
     const detalles = [
-      vencen.length > 0 ? `Terminan contrato y se van: ${vencen.join(", ")}.` : "",
+      vencen.length > 0 ? `Terminan contrato: ${vencen.join(", ")}.` : "",
+      completada.retenidos > 0 ? `Para no bajar de ${PLANTILLA.minimoDisponibles} fichas, el club retiene un año más a ${completada.retenidos} de ellos.` : "",
       retirados.length > 0 ? `Se retiran: ${retirados.join(", ")}.` : "",
     ].filter(Boolean).join(" ");
     await publicarNoticia(tx, clubId, "temporada", `Arranca la temporada ${t.numero + 1}`,

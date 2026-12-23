@@ -5,6 +5,7 @@ import { cabeceraClub, estadoTemporada, managerLocal } from "@/servidor/consulta
 import { asegurarGrada } from "@/servidor/grada";
 import { asegurarCalendario } from "@/servidor/liga";
 import { asegurarMercado } from "@/servidor/mercado";
+import { asegurarPlantilla } from "@/servidor/plantillaMinima";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function LayoutJuego({ children }: { children: React.ReactN
   // Partidas creadas antes de que existiera la liga reciben aquí su calendario.
   await asegurarCalendario();
   await asegurarMercado();
+  await asegurarPlantilla(manager.clubId);
   await asegurarGrada();
   const [club, temporada] = await Promise.all([cabeceraClub(manager.clubId), estadoTemporada()]);
   if (!club) redirect("/nuevo");
